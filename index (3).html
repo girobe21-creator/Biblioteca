@@ -1,0 +1,210 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Guardarropas de libros</title>
+<meta name="claude:search" content="Biblioteca personal con estantes de barras metálicas y acrílico rosa. Permite guardar libros y otros contenidos, ver portadas de frente, abrir su ficha y filtrar.">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;600;900&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+<style>
+:root{color-scheme:light;--wall:#eeebe6;--ink:#2a2426;--soft:#6d6466;--red:#a8143c;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);background:var(--wall)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--wall);color:var(--ink);font:16px/1.4 Archivo,system-ui,sans-serif}
+main{max-width:760px;margin:auto;padding:22px 0 48px}
+main>:not(#rack){margin-left:18px;margin-right:18px}
+h1{font-size:1.5rem;font-weight:600;margin-bottom:0}h2{font-size:.95rem;font-weight:600;margin:0 18px 6px}h3{margin:0;font-size:1.2rem}
+p{margin:4px 0}.soft{color:var(--soft);font-size:.85rem}
+button,input,select{font:inherit;color:var(--ink);background:#fff9;border:1px solid #bbb2b0;border-radius:8px;padding:8px 10px;max-width:100%}
+button{cursor:pointer}.main{background:var(--red);color:#fff;border-color:var(--red)}
+:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+details{margin-top:14px;border-top:1px solid #cfc8c4;padding-top:10px}summary{cursor:pointer;font-weight:600}
+.row,form{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}form>*{flex:1 1 200px}
+#rack section{margin-top:26px}
+.shelf{position:relative;margin:0 6px}
+.books{display:flex;align-items:flex-end;gap:22px;height:172px;overflow-x:auto;padding:0 28px 9px}
+.item{flex:none;width:88px;height:132px;padding:0;border:0;border-radius:1px;overflow:hidden;box-shadow:3px 2px 8px #0003;background:#f8f5f0;font-weight:900;font-size:.95rem;line-height:1.05;text-transform:uppercase;overflow-wrap:anywhere}
+.item img{width:100%;height:100%;object-fit:cover;display:block}
+.item:nth-child(3n+2){background:#2b2a28;color:#f4efe8}.item:nth-child(3n){background:#a9c1bd}
+.rail{position:absolute;left:8px;right:8px;bottom:0;height:46px;background:#f08ca566;pointer-events:none}
+.rail::before,.rail::after{content:"";position:absolute;left:-4px;right:-4px;height:5px;background:linear-gradient(#eee,#77706f 60%,#bbb)}
+.rail::before{top:-2px}.rail::after{bottom:-2px}
+.rail i{position:absolute;width:11px;height:11px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#f06a8a,#8d0b30)}
+.rail i:nth-child(1){left:-12px;top:-5px}.rail i:nth-child(2){right:-12px;top:-5px}.rail i:nth-child(3){left:-12px;bottom:-5px}.rail i:nth-child(4){right:-12px;bottom:-5px}
+dialog{width:min(92vw,360px);border:0;border-radius:14px;padding:18px;background:#fbf9f6;color:var(--ink)}dialog::backdrop{background:#2a242699}
+dialog>div{display:flex;flex-direction:column;gap:8px}dialog img{width:110px;align-self:center}
+fieldset{border:1px solid #bbb2b0;border-radius:8px;margin:0}fieldset label{margin-right:10px;display:inline-block}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+<h1>Mi biblioteca</h1>
+<p class="soft" id="stats"></p>
+<div class="row"><select id="cat" aria-label="Sección" style="flex:1"></select></div>
+<div id="rack"></div>
+<details><summary>Buscar y filtrar</summary><div class="row">
+<input id="q" type="search" placeholder="Buscar título o autor" aria-label="Buscar">
+<select id="fs" aria-label="Estado"></select><select id="ff" class="book" aria-label="Formato"></select><select id="fg" aria-label="Género"></select>
+<button id="favs" aria-pressed="false">Favoritos</button><button id="buys" aria-pressed="false">Quiero comprar</button><button id="unread" class="book" aria-pressed="false">Los tengo y no los leí</button>
+</div></details>
+<details id="adder"><summary>Sumar algo</summary>
+<div class="row book">
+<button type="button" id="scan">Escanear código de barras</button>
+<div id="reader" style="width:100%"></div>
+<textarea id="isbns" rows="4" style="width:100%;font:inherit" placeholder="Pegá uno o varios ISBN, uno por línea" aria-label="Lista de ISBN"></textarea>
+<select id="ifm" aria-label="Formato de estos libros"><option>Papel</option><option>Ebook</option><option>Audio</option></select>
+<button type="button" class="main" id="imp">Buscar libros y portadas</button>
+<p id="msg" class="soft" role="status"></p>
+</div>
+<form id="add">
+<input name="t" required placeholder="Título" aria-label="Título">
+<input name="a" placeholder="Autor, artista, canal o marca" aria-label="Autor, artista, canal o marca">
+<input name="u" type="url" placeholder="Pegá el enlace (opcional)" aria-label="Enlace">
+<input class="book" name="ed" placeholder="Editorial y colección" aria-label="Editorial y colección">
+<input class="book" name="yr" inputmode="numeric" placeholder="Año de la edición" aria-label="Año de la edición">
+<input class="book" name="isbn" placeholder="ISBN" aria-label="ISBN">
+<label>Foto de la portada <input id="photo" type="file" accept="image/*"></label>
+<input class="book" name="c" placeholder="Nacionalidad (país)" aria-label="Nacionalidad">
+<input name="g" placeholder="Género" aria-label="Género">
+<select name="s" aria-label="Estado"></select>
+<select class="book" name="own" aria-label="Lo tengo"><option value="1">Lo tengo</option><option value="">No lo tengo</option></select>
+<fieldset class="book"><legend>Formato</legend></fieldset>
+<button class="main">Guardar</button>
+</form>
+</details>
+<details class="book"><summary>¿Qué leo ahora?</summary><div class="row"><button class="main" id="go">Sorprendeme</button></div><p id="pick" aria-live="polite"></p></details>
+<details class="book"><summary>Autores por país</summary><ul id="map"></ul></details>
+<details><summary>Copia de seguridad</summary>
+<div class="row"><button type="button" class="main" id="exp">Guardar copia</button>
+<label>Restaurar copia <input id="impf" type="file" accept=".json,application/json"></label></div>
+<p id="bk" class="soft" role="status"></p></details>
+<p class="soft">Tus datos quedan guardados solo en este navegador.</p>
+</main>
+<dialog id="card" aria-label="Ficha"></dialog>
+<script>
+const see=['Por ver','Viendo','Visto','Descartado'],hear=['Por escuchar','Escuchando','Escuchado','Descartado'];
+const C={'Libros':['Quiero leer','Leyendo','Leído','Abandonado'],'Música':hear,'Podcasts':hear,'YouTube':see,'Instagram y TikTok':see,'Series y películas':see,'Otras compras':['En la lista','Comparando','Comprado','Descartado']};
+const F=['Papel','Ebook','Audio'],K='guardarropas';
+const $=s=>document.querySelector(s);
+const ex=(t,a,c,g,s,f,own=1)=>({t,a,c,g,s,f,own});
+let books=[ex('Rayuela','Julio Cortázar','Argentina','Novela',0,['Papel']),ex('Cien años de soledad','Gabriel García Márquez','Colombia','Realismo mágico',2,['Papel','Ebook']),ex('Orgullo y prejuicio','Jane Austen','Reino Unido','Romance',1,['Audio']),ex('Kitchen','Banana Yoshimoto','Japón','Novela',0,['Ebook']),ex('Americanah','Chimamanda Ngozi Adichie','Nigeria','Novela',0,['Papel'],0)];
+try{const d=JSON.parse(localStorage.getItem(K));if(Array.isArray(d))books=d}catch(e){}
+let only=false,fav=false,buy=false,img='',editing=null;
+$('#photo').onchange=async e=>{const file=e.target.files[0];img='';if(!file)return;try{const p=await createImageBitmap(file),c=el('canvas');c.width=240;c.height=Math.round(240*p.height/p.width);c.getContext('2d').drawImage(p,0,0,c.width,c.height);img=c.toDataURL('image/jpeg',.7)}catch(x){e.target.value=''}};
+function edit(b){editing=b;$('#adder').open=true;const m=$('#add');m.reset();img='';['t','a','u','c','g','ed','yr','isbn'].forEach(n=>m.elements[n].value=b[n]||'');m.elements.s.value=b.s;m.elements.own.value=b.own?'1':'';m.querySelectorAll('[name=f]').forEach(i=>i.checked=(b.f||[]).includes(i.value));$('#add .main').textContent='Guardar cambios';m.scrollIntoView()}
+const cat=()=>$('#cat').value,kind=b=>b.k||'Libros';
+const el=(n,x,c)=>{const e=document.createElement(n);if(x!=null)e.textContent=x;if(c)e.className=c;return e};
+const opts=(sel,first,list)=>{const v=sel.value;sel.replaceChildren();if(first)sel.add(new Option(first,''));list.forEach(([l,val])=>sel.add(new Option(l,val)));if([...sel.options].some(o=>o.value===v))sel.value=v};
+opts($('#cat'),null,Object.keys(C).map(x=>[x,x]));
+opts($('#ff'),'Todos los formatos',F.map(x=>[x,x]));
+F.forEach(f=>{const l=el('label'),i=el('input');i.type='checkbox';i.name='f';i.value=f;l.append(i,' '+f);$('fieldset').append(l)});
+const match=b=>(!$('#ff').value||b.f.includes($('#ff').value))&&(!$('#fg').value||b.g===$('#fg').value);
+function save(){let ok=true;try{localStorage.setItem(K,JSON.stringify(books))}catch(e){ok=false}render();if(!ok)$('#stats').textContent='No se pudo guardar el último cambio: puede que no haya más espacio para fotos.'}
+function show(b){const k=kind(b),box=el('div'),st=el('select'),isB=k==='Libros';
+opts(st,null,C[k].map((x,i)=>[x,i]));st.value=b.s;st.setAttribute('aria-label','Estado');st.onchange=()=>{b.s=+st.value;save()};
+const btn=(t,f)=>{const x=el('button',t);x.onclick=f;return x};
+if(b.img){const i=el('img');i.src=b.img;i.alt='Portada de '+b.t;box.append(i)}
+box.append(el('h3',b.t),el('p',b.a),el('p',[b.g,(b.f||[]).join(', '),b.ed,b.yr,b.isbn&&'ISBN '+b.isbn].filter(Boolean).join(', '),'soft'));
+if(/^https?:\/\//i.test(b.u||'')){const l=el('a','Abrir enlace');l.href=b.u;l.target='_blank';l.rel='noopener';box.append(l)}
+box.append(st);if(isB)box.append(btn(b.own?'Lo tengo':'No lo tengo',()=>{b.own=b.own?0:1;save();show(b)}));
+const del=btn('Borrar',()=>{if(del.textContent==='Borrar'){del.textContent='Tocá de nuevo para borrar';return}books.splice(books.indexOf(b),1);$('#card').close();save()});
+box.append(btn(b.fav?'★ Favorito':'☆ Favorito',()=>{b.fav=!b.fav;save();show(b)}),btn(b.buy?'En compras ✓':'Quiero comprar',()=>{b.buy=!b.buy;save();show(b)}),btn('Editar o sumar portada',()=>{$('#card').close();edit(b)}),del,btn('Cerrar',()=>$('#card').close()));
+$('#card').replaceChildren(box)}
+function render(){
+const k=cat(),S=C[k],isB=k==='Libros',mine=books.filter(b=>kind(b)===k);
+document.querySelectorAll('.book').forEach(e=>e.hidden=!isB);
+opts($('#fs'),'Todos los estados',S.map((x,i)=>[x,i]));
+opts($('[name=s]'),null,S.map((x,i)=>[x,i]));
+opts($('#fg'),'Todos los géneros',[...new Set(mine.map(b=>b.g).filter(Boolean))].sort().map(x=>[x,x]));
+const q=$('#q').value.toLowerCase(),s=$('#fs').value;
+const list=mine.filter(b=>(isB?match(b):(!$('#fg').value||b.g===$('#fg').value))&&(!fav||b.fav)&&(!buy||b.buy)&&(s===''||b.s==s)&&(!isB||!only||(b.own&&b.s==0))&&(b.t+' '+b.a).toLowerCase().includes(q));
+const names=isB?['Por leer','Leyendo','Leídos','Abandonados']:S;
+$('#rack').replaceChildren(...[1,0,2,3].map(n=>{
+const items=list.filter(b=>b.s==n);if(n===3&&!items.length)return'';
+const sec=el('section'),shelf=el('div',null,'shelf'),row=el('div',null,'books'),rail=el('div',null,'rail');
+items.forEach(b=>{const t=el('button',b.img?null:b.t,'item');t.setAttribute('aria-label',b.t);if(b.img){const i=el('img');i.src=b.img;i.alt='';t.append(i)}t.onclick=()=>{show(b);$('#card').showModal()};row.append(t)});
+rail.append(el('i'),el('i'),el('i'),el('i'));shelf.append(row,rail);sec.append(el('h2',names[n]),shelf);return sec}));
+$('#stats').textContent=`${mine.length} en ${k}, ${mine.filter(b=>b.s==2).length} en “${S[2]}”`;
+const m={};mine.forEach(b=>(m[b.c||'Sin dato']??=new Set).add(b.a));
+$('#map').replaceChildren(...Object.keys(m).sort().map(k=>el('li',k+': '+[...m[k]].join(', '))));
+}
+['#q','#fs','#ff','#fg'].forEach(i=>$(i).oninput=render);
+$('#cat').onchange=()=>{editing=null;img='';$('#add').reset();$('#add .main').textContent='Guardar';['#q','#fs','#ff','#fg'].forEach(i=>$(i).value='');render()};
+const toggle=(id,fn)=>$(id).onclick=e=>{const on=fn();e.target.setAttribute('aria-pressed',on);e.target.classList.toggle('main',on);render()};
+toggle('#favs',()=>fav=!fav);toggle('#buys',()=>buy=!buy);
+$('#unread').onclick=e=>{only=!only;e.target.setAttribute('aria-pressed',only);e.target.classList.toggle('main',only);render()};
+$('#go').onclick=()=>{const p=books.filter(b=>kind(b)==='Libros'&&b.own&&b.s==0&&match(b)),b=p[Math.random()*p.length|0];$('#pick').textContent=b?`${b.t}, de ${b.a}`:'No tenés libros sin leer con esos filtros.'};
+$('#add').onsubmit=e=>{e.preventDefault();const d=new FormData(e.target),v=k=>d.get(k).trim();const f=d.getAll('f');
+const item=({k:cat(),ed:v('ed'),yr:v('yr'),isbn:v('isbn'),u:v('u'),t:v('t'),a:v('a'),c:v('c'),g:v('g'),s:+d.get('s'),own:d.get('own')?1:0,f:cat()!=='Libros'?[]:f.length?f:['Papel']});
+if(img)item.img=img;if(editing){Object.assign(editing,item);editing=null}else books.push(item);img='';$('#add .main').textContent='Guardar';fav=buy=only=false;['#favs','#buys','#unread'].forEach(i=>{$(i).classList.remove('main');$(i).setAttribute('aria-pressed',false)});e.target.reset();
+['#q','#fs','#ff','#fg'].forEach(i=>$(i).value='');save()};
+async function openLib(isbn){
+const r=await fetch('https://openlibrary.org/api/books?format=json&jscmd=data&bibkeys=ISBN:'+isbn);
+if(!r.ok)throw new Error(r.status);
+return (await r.json())['ISBN:'+isbn]}
+async function google(isbn){
+const r=await fetch('https://www.googleapis.com/books/v1/volumes?q=isbn:'+isbn);
+if(!r.ok)throw new Error(r.status);
+const v=(await r.json()).items?.[0]?.volumeInfo;if(!v)return;
+const img=v.imageLinks?.thumbnail?.replace('http:','https:');
+return {title:v.title,authors:(v.authors||[]).map(name=>({name})),publishers:v.publisher?[{name:v.publisher}]:[],publish_date:v.publishedDate,cover:img?{large:img}:null}}
+let errors=0;
+async function lookup(isbn){
+let a,g,bad=false;
+try{a=await openLib(isbn)}catch(x){bad=true}
+if(!a||!a.cover){try{g=await google(isbn)}catch(x){bad=true}}
+if(a){if(!a.cover&&g)a.cover=g.cover;return a}
+if(g)return g;
+if(bad)errors++}
+const pause=()=>new Promise(r=>setTimeout(r,600));
+$('#imp').onclick=async e=>{
+const btn=e.target;btn.disabled=true;
+const clean=x=>(x||'').toUpperCase().replace(/[^0-9X]/g,'');
+const typed=$('#isbns').value.split(/[\n,;]+/).map(clean).filter(x=>x.length===10||x.length===13);
+const have=new Set(books.map(b=>clean(b.isbn)));
+const missing=books.filter(b=>kind(b)==='Libros'&&b.isbn&&!b.img);
+const jobs=[...[...new Set(typed)].filter(x=>!have.has(x)).map(isbn=>({isbn})),...missing.map(b=>({isbn:clean(b.isbn),b}))];
+const failed=[];let n=0,nocover=0;errors=0;
+for(const {isbn,b} of jobs){
+$('#msg').textContent=`Buscando ${++n} de ${jobs.length}…`;
+try{const d=await lookup(isbn);
+if(!d){failed.push(isbn)}else{const img=d.cover?(d.cover.large||d.cover.medium):'';if(!img)nocover++;
+if(b){if(img)b.img=img}else books.push({k:'Libros',t:d.title,a:(d.authors||[]).map(x=>x.name).join(', '),c:'',g:'',s:0,own:1,f:[$('#ifm').value],ed:(d.publishers||[]).map(x=>x.name).join(', '),yr:d.publish_date||'',isbn,img});
+save()}}catch(x){failed.push(isbn)}
+await pause()}
+$('#isbns').value=failed.join('\n');
+$('#msg').textContent=jobs.length?`Listo. Sin portada: ${nocover}. No encontrados o con error: ${failed.length}${failed.length?' (quedan en la lista)':''}.${errors?` En ${errors} falló la conexión con alguna fuente: probá de nuevo más tarde.`:''}`:'No hay ISBN nuevos ni portadas pendientes con ISBN.';
+btn.disabled=false};
+$('#exp').onclick=()=>{
+const a=el('a'),url=URL.createObjectURL(new Blob([JSON.stringify(books)],{type:'application/json'}));
+a.href=url;a.download='mi-biblioteca-'+new Date().toLocaleDateString('sv')+'.json';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),10000);
+$('#bk').textContent=`Copia de ${books.length} elementos enviada a descargas. Comprobá que el archivo esté ahí.`};
+$('#impf').onchange=async e=>{const file=e.target.files[0];if(!file)return;
+try{const d=JSON.parse(await file.text());if(!Array.isArray(d))throw 0;
+const key=b=>JSON.stringify([kind(b),b.t,b.a,b.isbn||'',b.f]),have=new Set(books.map(key));
+const fresh=d.filter(b=>b&&typeof b.t==='string'&&C[kind(b)]&&Array.isArray(b.f)&&!have.has(key(b)));
+books.push(...fresh);$('#bk').textContent=`Se sumaron ${fresh.length} elementos de la copia.`;save()}
+catch(x){$('#bk').textContent='Ese archivo no es una copia válida de la biblioteca.'}
+e.target.value=''};
+let scanner=null,busy=false;
+async function stopScan(){if(!scanner)return;const c=scanner;scanner=null;try{await c.stop();c.clear()}catch(x){}$('#scan').textContent='Escanear código de barras'}
+$('#scan').onclick=async()=>{
+if(busy)return;if(scanner){stopScan();return}
+if(typeof Html5Qrcode==='undefined'){$('#msg').textContent='No se pudo cargar el lector. Revisá la conexión y recargá.';return}
+busy=true;
+const c=new Html5Qrcode('reader',{formatsToSupport:[Html5QrcodeSupportedFormats.EAN_13],verbose:false});
+try{await c.start({facingMode:'environment'},{fps:10,qrbox:{width:250,height:120}},code=>{
+if(!/^97[89]/.test(code))return;
+const box=$('#isbns');if(box.value.includes(code))return;
+box.value=(box.value.trim()+'\n'+code).trim();
+try{navigator.vibrate(80)}catch(x){}
+$('#msg').textContent='Leído: '+code+'. Seguí con otro o detené la cámara y tocá Buscar.'});
+scanner=c;$('#scan').textContent='Detener cámara'}
+catch(x){$('#msg').textContent='No pude abrir la cámara. Revisá el permiso del navegador para este sitio.'}
+busy=false};
+$('#adder').ontoggle=()=>{if(!$('#adder').open)stopScan()};
+render();
+</script>
+</body>
+</html>
